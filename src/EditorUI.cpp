@@ -278,14 +278,9 @@ struct $modify(EditorUI) {
 
     // popups are frequently in use, and we don't want keybinds to interfere with them
     bool isTopLevel() {
-        if (CCIMEDispatcher::sharedDispatcher()->hasDelegate()) return false;
-
-        if (auto handler = static_cast<CCKeyboardHandler*>(CCKeyboardDispatcher::get()->m_pDelegates->lastObject())) {
-            // fix the pointer for comparison
-            return static_cast<CCKeyboardDelegate*>(this) == handler->m_pDelegate;
-        }
-
-        return true;
+        // Do not consume editor keybinds while a text-input delegate is active.
+        // The old cocos2d m_pDelegates access is not available in current Geode SDKs.
+        return !CCIMEDispatcher::sharedDispatcher()->hasDelegate();
     }
 
     void defineKeybind(std::string id, CopyableFunction<bool(bool, bool, double)> callback) {
@@ -332,20 +327,19 @@ struct $modify(EditorUI) {
 
     void passThroughKeyDown(enumKeyCodes key, double timestamp, KeyboardModifier modifiers = KeyboardModifier::None) {
         s_allowPassThrough = true;
-        auto d = CCKeyboardDispatcher::get();
-        auto alt = d->m_bAltPressed;
-        auto shift = d->m_bShiftPressed;
-        auto ctrl = d->m_bControlPressed;
-        auto cmd = d->m_bCommandPressed;
-        d->m_bAltPressed = modifiers & KeyboardModifier::Alt;
-        d->m_bShiftPressed = modifiers & KeyboardModifier::Shift;
-        d->m_bControlPressed = modifiers & KeyboardModifier::Control;
-        d->m_bCommandPressed = modifiers & KeyboardModifier::Super;
+        auto dispatcher = CCDirector::get()->getKeyboardDispatcher();
+        auto shift = dispatcher->getShiftKeyPressed();
+        auto ctrl = dispatcher->getControlKeyPressed();
+        auto alt = dispatcher->getAltKeyPressed();
+        auto cmd = dispatcher->getCommandKeyPressed();
+        dispatcher->updateModifierKeys(
+            modifiers & KeyboardModifier::Shift,
+            modifiers & KeyboardModifier::Control,
+            modifiers & KeyboardModifier::Alt,
+            modifiers & KeyboardModifier::Super
+        );
         this->keyDown(key, timestamp);
-        d->m_bAltPressed = alt;
-        d->m_bShiftPressed = shift;
-        d->m_bControlPressed = ctrl;
-        d->m_bCommandPressed = cmd;
+        dispatcher->updateModifierKeys(shift, ctrl, alt, cmd);
     }
 
     void keyDown(enumKeyCodes key, double timestamp) {
