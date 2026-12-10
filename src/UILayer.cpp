@@ -1,3 +1,4 @@
+
 #include <Geode/binding/CCMenuItemSpriteExtra.hpp>
 #include <Geode/binding/FLAlertLayer.hpp>
 #include <Geode/binding/GameManager.hpp>
@@ -57,7 +58,6 @@ struct $modify(PauseLayer) {
                     return ListenerResult::Propagate;
                 }
 
-                // Remove any popups (looking at you, confirm exit)
                 CCScene* active = CCDirector::sharedDirector()->getRunningScene();
                 if (auto alert = active->getChildByType<FLAlertLayer>(0)) {
                     return ListenerResult::Propagate;
@@ -129,10 +129,6 @@ struct $modify(PauseLayer) {
 };
 
 struct $modify(UILayer) {
-    static void onModify(auto& self) {
-        (void)self.setHookPriority("UILayer::handleKeypress", Priority::Late);
-    }
-
     static inline int platformButton() {
         return 1;
     }
@@ -166,14 +162,9 @@ struct $modify(UILayer) {
     }
 
     void pressKeyFallthrough(enumKeyCodes key, bool down, bool shift, bool ctrl, bool alt, bool cmd, double timestamp) {
-        // amazing hack
         if (this->isPaused())
             return;
 
-        // enable quick keys - this mildly diverts from vanilla behavior
-        // because some keybinds are only supposed to work with that option enabled
-        // however we do provide our own way to disable them
-        // so requiring them both to be enabled just ended up confusing users
         auto GM = GameManager::sharedState();
         auto quickKeys = GM->getGameVariable("0163");
         GM->setGameVariable("0163", true);
@@ -187,17 +178,14 @@ struct $modify(UILayer) {
 
         dispatcher->updateModifierKeys(shift, ctrl, alt, cmd);
 
-        allowKeyDownThrough = true;
         if (down) {
             this->keyDown(key, timestamp);
         } else {
             this->keyUp(key, timestamp);
         }
-        allowKeyDownThrough = false;
 
         dispatcher->updateModifierKeys(oShift, oCtrl, oAlt, oCmd);
 
-        //disable quick keys to restore previous state
         GM->setGameVariable("0163", quickKeys);
     }
 
@@ -205,18 +193,12 @@ struct $modify(UILayer) {
         if (!UILayer::init(layer))
             return false;
 
-        // delay by a single frame
         geode::Loader::get()->queueInMainThread([this, self = Ref(this)] {
 
             this->defineKeybind("jump-p1", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || (this->isPaused() && !this->isEditorPlaytest())) {
                     return ListenerResult::Propagate;
                 }
-
-                // commenting this out might technically be a cheat but ppl are haters
-                /*if ((down && m_p1Jumping) || (!down && !m_p1Jumping)) {
-                    return ListenerResult::Stop;
-                }*/
 
                 GJBaseGameLayer::get()->queueButton(1, down, false, timestamp);
                 if (down) {
@@ -226,15 +208,11 @@ struct $modify(UILayer) {
                 }
                 return ListenerResult::Stop;
             });
+
             this->defineKeybind("jump-p2", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || (this->isPaused() && !this->isEditorPlaytest())) {
                     return ListenerResult::Propagate;
                 }
-
-                // commenting this out might technically be a cheat but ppl are haters
-                /*if ((down && m_p2Jumping) || (!down && !m_p2Jumping)) {
-                    return ListenerResult::Stop;
-                }*/
 
                 GJBaseGameLayer::get()->queueButton(1, down, true, timestamp);
                 if (down) {
@@ -245,9 +223,8 @@ struct $modify(UILayer) {
                 return ListenerResult::Stop;
             });
 
-            // do not do anything in the editor
             if (!PlayLayer::get()) return;
-            
+
             this->defineKeybind("place-checkpoint", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || this->isPaused()) {
                     return ListenerResult::Propagate;
@@ -255,6 +232,7 @@ struct $modify(UILayer) {
                 this->pressKeyFallthrough(KEY_Z, down, timestamp);
                 return ListenerResult::Stop;
             });
+
             this->defineKeybind("delete-checkpoint", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || this->isPaused()) {
                     return ListenerResult::Propagate;
@@ -262,6 +240,7 @@ struct $modify(UILayer) {
                 this->pressKeyFallthrough(KEY_X, down, timestamp);
                 return ListenerResult::Stop;
             });
+
             this->defineKeybind("pause-level", [this](bool down, bool repeat, double timestamp) {
                 if (!repeat && down && this->isCurrentPlayLayer() && !this->isPaused()) {
                     PlayLayer::get()->pauseGame(true);
@@ -269,6 +248,7 @@ struct $modify(UILayer) {
                 }
                 return ListenerResult::Propagate;
             });
+
             this->defineKeybind("restart-level", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || this->isPaused() || !this->isCurrentPlayLayer()) {
                     return ListenerResult::Propagate;
@@ -276,6 +256,7 @@ struct $modify(UILayer) {
                 this->pressKeyFallthrough(KEY_R, down, false, false, false, false, timestamp);
                 return ListenerResult::Stop;
             });
+
             this->defineKeybind("full-restart-level", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || this->isPaused() || !this->isCurrentPlayLayer()) {
                     return ListenerResult::Propagate;
@@ -283,6 +264,7 @@ struct $modify(UILayer) {
                 this->pressKeyFallthrough(KEY_R, down, false, true, false, false, timestamp);
                 return ListenerResult::Stop;
             });
+
             this->defineKeybind("move-left-p1", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || this->isPaused()) {
                     return ListenerResult::Propagate;
@@ -290,6 +272,7 @@ struct $modify(UILayer) {
                 this->pressKeyFallthrough(KEY_A, down, timestamp);
                 return ListenerResult::Stop;
             });
+
             this->defineKeybind("move-right-p1", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || this->isPaused()) {
                     return ListenerResult::Propagate;
@@ -297,6 +280,7 @@ struct $modify(UILayer) {
                 this->pressKeyFallthrough(KEY_D, down, timestamp);
                 return ListenerResult::Stop;
             });
+
             this->defineKeybind("move-left-p2", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || this->isPaused()) {
                     return ListenerResult::Propagate;
@@ -304,6 +288,7 @@ struct $modify(UILayer) {
                 this->pressKeyFallthrough(KEY_Left, down, timestamp);
                 return ListenerResult::Stop;
             });
+
             this->defineKeybind("move-right-p2", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || this->isPaused()) {
                     return ListenerResult::Propagate;
@@ -311,15 +296,15 @@ struct $modify(UILayer) {
                 this->pressKeyFallthrough(KEY_Right, down, timestamp);
                 return ListenerResult::Stop;
             });
+
             this->defineKeybind("toggle-hitboxes", [this](bool down, bool repeat, double timestamp) {
                 if (!repeat && down && this->isCurrentPlayLayer() && !this->isPaused()) {
-                    // This assumes you have quick keys on
                     this->pressKeyFallthrough(KEY_P, down, timestamp);
                     return ListenerResult::Stop;
                 }
                 return ListenerResult::Propagate;
             });
-            // display practice mode button keybinds
+
             if (auto menu = this->getChildByID("checkpoint-menu")) {
                 if (auto add = typeinfo_cast<CCMenuItemSpriteExtra*>(menu->getChildByID("add-checkpoint-button"))) {
                     addBindSprites(
@@ -340,20 +325,11 @@ struct $modify(UILayer) {
     }
 
     void defineKeybind(std::string id, CopyableFunction<bool(bool, bool, double)> callback) {
-        // adding the events to playlayer instead
         GJBaseGameLayer::get()->addEventListener(
             KeybindSettingPressedEventV3(Mod::get(), std::move(id)),
             [callback = std::move(callback)](Keybind const& keybind, bool down, bool repeat, double timestamp) {
                 return callback(down, repeat, timestamp);
             }
         );
-    }
-
-    static inline bool allowKeyDownThrough = false;
-    void handleKeypress(cocos2d::enumKeyCodes key, bool down, double timestamp) {
-        if (key == enumKeyCodes::KEY_Escape || allowKeyDownThrough) {
-            UILayer::handleKeypress(key, down, timestamp);
-            allowKeyDownThrough = false;
-        }
     }
 };
