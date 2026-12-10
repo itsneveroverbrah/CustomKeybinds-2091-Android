@@ -12,11 +12,12 @@
 using namespace geode::prelude;
 
 static void addBindSprites(CCNodeRGBA* target, const char* action) {
-    if (target == nullptr) return;
+    if (!target) return;
     target->removeAllChildren();
 
     auto bindContainer = CCNode::create();
     bool first = true;
+
     for (auto& bind : Mod::get()->getSettingValue<std::vector<Keybind>>(action)) {
         if (!first) {
             auto separator = CCLabelBMFont::create("/", "bigFont.fnt");
@@ -25,6 +26,7 @@ static void addBindSprites(CCNodeRGBA* target, const char* action) {
             bindContainer->addChild(separator);
         }
         first = false;
+
         auto label = bind.createNode();
         if (auto text = typeinfo_cast<CCLabelBMFont*>(label)) {
             text->setFntFile("bigFont.fnt");
@@ -35,12 +37,11 @@ static void addBindSprites(CCNodeRGBA* target, const char* action) {
         }
         bindContainer->addChild(label);
     }
+
     bindContainer->setID("binds"_spr);
-    bindContainer->setContentSize({
-        target->getScaledContentWidth(), 40.f
-    });
+    bindContainer->setContentSize({target->getScaledContentWidth(), 40.f});
     bindContainer->setLayout(SimpleRowLayout::create()->setMainAxisScaling(AxisScaling::ScaleDown));
-    bindContainer->setAnchorPoint({ .5f, .5f });
+    bindContainer->setAnchorPoint({.5f, .5f});
     bindContainer->setPosition(target->getContentWidth() / 2, -1.f);
     target->addChild(bindContainer);
 }
@@ -50,40 +51,8 @@ struct $modify(PauseLayer) {
         PauseLayer::customSetup();
 
         this->addEventListener(
-            KeybindSettingPressedEventV3(Mod::get(), "unpause-level"),
-            [this](Keybind const& keybind, bool down, bool repeat, double timestamp) {
-                auto ref = Ref(this);
-
-                if (repeat || !down) {
-                    return ListenerResult::Propagate;
-                }
-
-                CCScene* active = CCDirector::sharedDirector()->getRunningScene();
-                if (auto alert = active->getChildByType<FLAlertLayer>(0)) {
-                    return ListenerResult::Propagate;
-                }
-                this->onResume(nullptr);
-
-                return ListenerResult::Stop;
-            }
-        );
-
-        this->addEventListener(
-            KeybindSettingPressedEventV3(Mod::get(), "exit-level"),
-            [this](Keybind const& keybind, bool down, bool repeat, double timestamp) {
-                auto ref = Ref(this);
-
-                if (!repeat && down) {
-                    this->onQuit(nullptr);
-                    return ListenerResult::Stop;
-                }
-                return ListenerResult::Propagate;
-            }
-        );
-
-        this->addEventListener(
             KeybindSettingPressedEventV3(Mod::get(), "start-pos-previous"),
-            [this](Keybind const& keybind, bool down, bool repeat, double timestamp) {
+            [this](Keybind const&, bool down, bool repeat, double) {
                 if (!down || repeat) return ListenerResult::Propagate;
                 auto sender = CCNode::create();
                 sender->setTag(-1);
@@ -94,7 +63,7 @@ struct $modify(PauseLayer) {
 
         this->addEventListener(
             KeybindSettingPressedEventV3(Mod::get(), "start-pos-next"),
-            [this](Keybind const& keybind, bool down, bool repeat, double timestamp) {
+            [this](Keybind const&, bool down, bool repeat, double) {
                 if (!down || repeat) return ListenerResult::Propagate;
                 auto sender = CCNode::create();
                 sender->setTag(1);
@@ -104,16 +73,39 @@ struct $modify(PauseLayer) {
         );
 
         this->addEventListener(
-            KeybindSettingPressedEventV3(Mod::get(), "practice-level"),
-            [this](Keybind const& keybind, bool down, bool repeat, double timestamp) {
-                auto ref = Ref(this);
+            KeybindSettingPressedEventV3(Mod::get(), "unpause-level"),
+            [this](Keybind const&, bool down, bool repeat, double) {
+                if (repeat || !down) return ListenerResult::Propagate;
 
+                auto active = CCDirector::sharedDirector()->getRunningScene();
+                if (active && active->getChildByType<FLAlertLayer>(0))
+                    return ListenerResult::Propagate;
+
+                this->onResume(nullptr);
+                return ListenerResult::Stop;
+            }
+        );
+
+        this->addEventListener(
+            KeybindSettingPressedEventV3(Mod::get(), "exit-level"),
+            [this](Keybind const&, bool down, bool repeat, double) {
                 if (!repeat && down) {
-                    if(PlayLayer::get() && PlayLayer::get()->m_isPracticeMode) {
+                    this->onQuit(nullptr);
+                    return ListenerResult::Stop;
+                }
+                return ListenerResult::Propagate;
+            }
+        );
+
+        this->addEventListener(
+            KeybindSettingPressedEventV3(Mod::get(), "practice-level"),
+            [this](Keybind const&, bool down, bool repeat, double) {
+                if (!repeat && down) {
+                    if (PlayLayer::get() && PlayLayer::get()->m_isPracticeMode)
                         this->onNormalMode(nullptr);
-                    } else {
+                    else
                         this->onPracticeMode(nullptr);
-                    }
+
                     return ListenerResult::Stop;
                 }
                 return ListenerResult::Propagate;
@@ -122,17 +114,12 @@ struct $modify(PauseLayer) {
     }
 
     void keyDown(enumKeyCodes key, double timestamp) {
-        if (key == enumKeyCodes::KEY_Escape) {
+        if (key == enumKeyCodes::KEY_Escape)
             PauseLayer::keyDown(key, timestamp);
-        }
     }
 };
 
 struct $modify(UILayer) {
-    static inline int platformButton() {
-        return 1;
-    }
-
     bool isPaused() {
         return !this->isCurrentPlayLayer()
             || PlayLayer::get()->getParent()->getChildByType<PauseLayer>(0) != nullptr
@@ -147,23 +134,28 @@ struct $modify(UILayer) {
 
     bool isCurrentPlayLayer() {
         auto playLayer = CCScene::get()->getChildByType<PlayLayer>(0);
-        return playLayer != nullptr && playLayer == PlayLayer::get() && playLayer->getChildByType<UILayer>(0) == this;
+        return playLayer && playLayer == PlayLayer::get()
+            && playLayer->getChildByType<UILayer>(0) == this;
     }
 
     void pressKeyFallthrough(enumKeyCodes key, bool down, double timestamp) {
         auto dispatcher = CCDirector::get()->getKeyboardDispatcher();
-
-        auto shift = dispatcher->getShiftKeyPressed();
-        auto ctrl = dispatcher->getControlKeyPressed();
-        auto alt = dispatcher->getAltKeyPressed();
-        auto cmd = dispatcher->getCommandKeyPressed();
-
-        pressKeyFallthrough(key, down, shift, ctrl, alt, cmd, timestamp);
+        pressKeyFallthrough(
+            key, down,
+            dispatcher->getShiftKeyPressed(),
+            dispatcher->getControlKeyPressed(),
+            dispatcher->getAltKeyPressed(),
+            dispatcher->getCommandKeyPressed(),
+            timestamp
+        );
     }
 
-    void pressKeyFallthrough(enumKeyCodes key, bool down, bool shift, bool ctrl, bool alt, bool cmd, double timestamp) {
-        if (this->isPaused())
-            return;
+    void pressKeyFallthrough(
+        enumKeyCodes key, bool down,
+        bool shift, bool ctrl, bool alt, bool cmd,
+        double timestamp
+    ) {
+        if (this->isPaused()) return;
 
         auto GM = GameManager::sharedState();
         auto quickKeys = GM->getGameVariable("0163");
@@ -178,70 +170,48 @@ struct $modify(UILayer) {
 
         dispatcher->updateModifierKeys(shift, ctrl, alt, cmd);
 
-        if (down) {
-            this->keyDown(key, timestamp);
-        } else {
-            this->keyUp(key, timestamp);
-        }
+        if (down) this->keyDown(key, timestamp);
+        else this->keyUp(key, timestamp);
 
         dispatcher->updateModifierKeys(oShift, oCtrl, oAlt, oCmd);
-
         GM->setGameVariable("0163", quickKeys);
     }
 
     bool init(GJBaseGameLayer* layer) {
-        if (!UILayer::init(layer))
-            return false;
+        if (!UILayer::init(layer)) return false;
 
         geode::Loader::get()->queueInMainThread([this, self = Ref(this)] {
-
             this->defineKeybind("jump-p1", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || (this->isPaused() && !this->isEditorPlaytest())) {
+                if (repeat || (this->isPaused() && !this->isEditorPlaytest()))
                     return ListenerResult::Propagate;
-                }
 
                 GJBaseGameLayer::get()->queueButton(1, down, false, timestamp);
-                if (down) {
-                    m_p1Jumping = true;
-                } else {
-                    m_p1Jumping = false;
-                }
                 return ListenerResult::Stop;
             });
 
             this->defineKeybind("jump-p2", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || (this->isPaused() && !this->isEditorPlaytest())) {
+                if (repeat || (this->isPaused() && !this->isEditorPlaytest()))
                     return ListenerResult::Propagate;
-                }
 
                 GJBaseGameLayer::get()->queueButton(1, down, true, timestamp);
-                if (down) {
-                    m_p2Jumping = true;
-                } else {
-                    m_p2Jumping = false;
-                }
                 return ListenerResult::Stop;
             });
 
             if (!PlayLayer::get()) return;
 
             this->defineKeybind("place-checkpoint", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || this->isPaused()) {
-                    return ListenerResult::Propagate;
-                }
+                if (repeat || this->isPaused()) return ListenerResult::Propagate;
                 this->pressKeyFallthrough(KEY_Z, down, timestamp);
                 return ListenerResult::Stop;
             });
 
             this->defineKeybind("delete-checkpoint", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || this->isPaused()) {
-                    return ListenerResult::Propagate;
-                }
+                if (repeat || this->isPaused()) return ListenerResult::Propagate;
                 this->pressKeyFallthrough(KEY_X, down, timestamp);
                 return ListenerResult::Stop;
             });
 
-            this->defineKeybind("pause-level", [this](bool down, bool repeat, double timestamp) {
+            this->defineKeybind("pause-level", [this](bool down, bool repeat, double) {
                 if (!repeat && down && this->isCurrentPlayLayer() && !this->isPaused()) {
                     PlayLayer::get()->pauseGame(true);
                     return ListenerResult::Stop;
@@ -250,49 +220,41 @@ struct $modify(UILayer) {
             });
 
             this->defineKeybind("restart-level", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || this->isPaused() || !this->isCurrentPlayLayer()) {
+                if (repeat || this->isPaused() || !this->isCurrentPlayLayer())
                     return ListenerResult::Propagate;
-                }
+
                 this->pressKeyFallthrough(KEY_R, down, false, false, false, false, timestamp);
                 return ListenerResult::Stop;
             });
 
             this->defineKeybind("full-restart-level", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || this->isPaused() || !this->isCurrentPlayLayer()) {
+                if (repeat || this->isPaused() || !this->isCurrentPlayLayer())
                     return ListenerResult::Propagate;
-                }
+
                 this->pressKeyFallthrough(KEY_R, down, false, true, false, false, timestamp);
                 return ListenerResult::Stop;
             });
 
             this->defineKeybind("move-left-p1", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || this->isPaused()) {
-                    return ListenerResult::Propagate;
-                }
+                if (repeat || this->isPaused()) return ListenerResult::Propagate;
                 this->pressKeyFallthrough(KEY_A, down, timestamp);
                 return ListenerResult::Stop;
             });
 
             this->defineKeybind("move-right-p1", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || this->isPaused()) {
-                    return ListenerResult::Propagate;
-                }
+                if (repeat || this->isPaused()) return ListenerResult::Propagate;
                 this->pressKeyFallthrough(KEY_D, down, timestamp);
                 return ListenerResult::Stop;
             });
 
             this->defineKeybind("move-left-p2", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || this->isPaused()) {
-                    return ListenerResult::Propagate;
-                }
+                if (repeat || this->isPaused()) return ListenerResult::Propagate;
                 this->pressKeyFallthrough(KEY_Left, down, timestamp);
                 return ListenerResult::Stop;
             });
 
             this->defineKeybind("move-right-p2", [this](bool down, bool repeat, double timestamp) {
-                if (repeat || this->isPaused()) {
-                    return ListenerResult::Propagate;
-                }
+                if (repeat || this->isPaused()) return ListenerResult::Propagate;
                 this->pressKeyFallthrough(KEY_Right, down, timestamp);
                 return ListenerResult::Stop;
             });
@@ -307,16 +269,10 @@ struct $modify(UILayer) {
 
             if (auto menu = this->getChildByID("checkpoint-menu")) {
                 if (auto add = typeinfo_cast<CCMenuItemSpriteExtra*>(menu->getChildByID("add-checkpoint-button"))) {
-                    addBindSprites(
-                        typeinfo_cast<CCNodeRGBA*>(add->getNormalImage()),
-                        "place-checkpoint"
-                    );
+                    addBindSprites(typeinfo_cast<CCNodeRGBA*>(add->getNormalImage()), "place-checkpoint");
                 }
                 if (auto rem = typeinfo_cast<CCMenuItemSpriteExtra*>(menu->getChildByID("remove-checkpoint-button"))) {
-                    addBindSprites(
-                        typeinfo_cast<CCNodeRGBA*>(rem->getNormalImage()),
-                        "delete-checkpoint"
-                    );
+                    addBindSprites(typeinfo_cast<CCNodeRGBA*>(rem->getNormalImage()), "delete-checkpoint");
                 }
             }
         });
@@ -325,9 +281,11 @@ struct $modify(UILayer) {
     }
 
     void defineKeybind(std::string id, CopyableFunction<bool(bool, bool, double)> callback) {
-        GJBaseGameLayer::get()->addEventListener(
+        this->addEventListener(
             KeybindSettingPressedEventV3(Mod::get(), std::move(id)),
-            [callback = std::move(callback)](Keybind const& keybind, bool down, bool repeat, double timestamp) {
+            [callback = std::move(callback)](
+                Keybind const&, bool down, bool repeat, double timestamp
+            ) {
                 return callback(down, repeat, timestamp);
             }
         );
