@@ -1,4 +1,3 @@
-
 #include <Geode/binding/CCMenuItemSpriteExtra.hpp>
 #include <Geode/binding/FLAlertLayer.hpp>
 #include <Geode/binding/GameManager.hpp>
@@ -10,9 +9,6 @@
 #include <Geode/utils/cocos.hpp>
 
 using namespace geode::prelude;
-
-static bool s_startPosQHeld = false;
-static bool s_startPosEHeld = false;
 
 static void addBindSprites(CCNodeRGBA* target, const char* action) {
     if (!target) return;
@@ -54,6 +50,32 @@ struct $modify(PauseLayer) {
         PauseLayer::customSetup();
 
         this->addEventListener(
+            KeybindSettingPressedEventV3(Mod::get(), "start-pos-previous"),
+            [this](Keybind const&, bool down, bool repeat, double) {
+                if (!down || repeat) return ListenerResult::Propagate;
+
+                auto sender = CCNode::create();
+                sender->setTag(-1);
+                this->onChangeStartpos(sender);
+
+                return ListenerResult::Stop;
+            }
+        );
+
+        this->addEventListener(
+            KeybindSettingPressedEventV3(Mod::get(), "start-pos-next"),
+            [this](Keybind const&, bool down, bool repeat, double) {
+                if (!down || repeat) return ListenerResult::Propagate;
+
+                auto sender = CCNode::create();
+                sender->setTag(1);
+                this->onChangeStartpos(sender);
+
+                return ListenerResult::Stop;
+            }
+        );
+
+        this->addEventListener(
             KeybindSettingPressedEventV3(Mod::get(), "unpause-level"),
             [this](Keybind const&, bool down, bool repeat, double) {
                 if (repeat || !down) return ListenerResult::Propagate;
@@ -92,40 +114,6 @@ struct $modify(PauseLayer) {
                 return ListenerResult::Propagate;
             }
         );
-    }
-
-    void keyDown(enumKeyCodes key, double timestamp) {
-        if (key == enumKeyCodes::KEY_Q && !s_startPosQHeld) {
-            s_startPosQHeld = true;
-
-            auto sender = CCNode::create();
-            sender->setTag(-1);
-            this->onChangeStartpos(sender);
-            return;
-        }
-
-        if (key == enumKeyCodes::KEY_E && !s_startPosEHeld) {
-            s_startPosEHeld = true;
-
-            auto sender = CCNode::create();
-            sender->setTag(1);
-            this->onChangeStartpos(sender);
-            return;
-        }
-
-        if (key == enumKeyCodes::KEY_Escape) {
-            PauseLayer::keyDown(key, timestamp);
-        }
-    }
-
-    void keyUp(enumKeyCodes key, double timestamp) {
-        if (key == enumKeyCodes::KEY_Q)
-            s_startPosQHeld = false;
-
-        if (key == enumKeyCodes::KEY_E)
-            s_startPosEHeld = false;
-
-        PauseLayer::keyUp(key, timestamp);
     }
 };
 
