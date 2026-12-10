@@ -1,8 +1,10 @@
+
 #include <Geode/binding/CCMenuItemSpriteExtra.hpp>
 #include <Geode/binding/FLAlertLayer.hpp>
 #include <Geode/binding/GameManager.hpp>
 #include <Geode/binding/GJDropDownLayer.hpp>
 #include <Geode/binding/PlayLayer.hpp>
+#include <Geode/binding/StartPosObject.hpp>
 #include <Geode/modify/UILayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/ui/SimpleAxisLayout.hpp>
@@ -45,35 +47,54 @@ static void addBindSprites(CCNodeRGBA* target, const char* action) {
     target->addChild(bindContainer);
 }
 
+// StartPos değiştirme: 0 = normal başlangıç, 1..count = StartPos nesneleri.
+static bool switchStartPos(PlayLayer* playLayer, int direction) {
+    if (!playLayer || !playLayer->m_startPosObjects)
+        return false;
+
+    auto count = static_cast<int>(playLayer->m_startPosObjects->count());
+
+    if (count <= 0)
+        return false;
+
+    int currentIndex = 0;
+
+    for (int i = 0; i < count; i++) {
+        if (playLayer->m_startPosObjects->objectAtIndex(i) == playLayer->m_startPosObject) {
+            currentIndex = i + 1;
+            break;
+        }
+    }
+
+    int nextIndex = currentIndex + direction;
+
+    if (nextIndex < 0)
+        nextIndex = count;
+    else if (nextIndex > count)
+        nextIndex = 0;
+
+    auto selected = nextIndex > 0
+        ? static_cast<StartPosObject*>(playLayer->m_startPosObjects->objectAtIndex(nextIndex - 1))
+        : nullptr;
+
+    // GD 2.2091 binding'lerinde setStartPosObject bulunmadığı için doğrudan alanı güncelliyoruz.
+    playLayer->m_startPosObject = selected;
+    playLayer->m_isTestMode = nextIndex != 0;
+
+    if (playLayer->m_isPracticeMode)
+        playLayer->resetLevelFromStart();
+    else
+        playLayer->resetLevel();
+
+    playLayer->startMusic();
+    playLayer->updateTestModeLabel();
+
+    return true;
+}
+
 struct $modify(PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-
-        this->addEventListener(
-            KeybindSettingPressedEventV3(Mod::get(), "start-pos-previous"),
-            [this](Keybind const&, bool down, bool repeat, double) {
-                if (!down || repeat) return ListenerResult::Propagate;
-
-                auto sender = CCNode::create();
-                sender->setTag(-1);
-                this->onChangeStartpos(sender);
-
-                return ListenerResult::Stop;
-            }
-        );
-
-        this->addEventListener(
-            KeybindSettingPressedEventV3(Mod::get(), "start-pos-next"),
-            [this](Keybind const&, bool down, bool repeat, double) {
-                if (!down || repeat) return ListenerResult::Propagate;
-
-                auto sender = CCNode::create();
-                sender->setTag(1);
-                this->onChangeStartpos(sender);
-
-                return ListenerResult::Stop;
-            }
-        );
 
         this->addEventListener(
             KeybindSettingPressedEventV3(Mod::get(), "unpause-level"),
@@ -196,6 +217,32 @@ struct $modify(UILayer) {
             });
 
             if (!PlayLayer::get()) return;
+
+            // StartPos previous
+            this->defineKeybind("start-pos-previous", [](bool down, bool repeat, double) {
+                if (!down || repeat)
+                    return ListenerResult::Propagate;
+
+                auto playLayer = PlayLayer::get();
+
+                if (!switchStartPos(playLayer, -1))
+                    return ListenerResult::Propagate;
+
+                return ListenerResult::Stop;
+            });
+
+            // StartPos next
+            this->defineKeybind("start-pos-next", [](bool down, bool repeat, double) {
+                if (!down || repeat)
+                    return ListenerResult::Propagate;
+
+                auto playLayer = PlayLayer::get();
+
+                if (!switchStartPos(playLayer, 1))
+                    return ListenerResult::Propagate;
+
+                return ListenerResult::Stop;
+            });
 
             this->defineKeybind("place-checkpoint", [this](bool down, bool repeat, double timestamp) {
                 if (repeat || this->isPaused()) return ListenerResult::Propagate;
